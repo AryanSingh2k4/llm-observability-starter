@@ -1,0 +1,130 @@
+const $ = id => document.getElementById(id);
+const actions = {library:"Search guides",traffic:"Request volume",errors:"HTTP errors",logs:"Recent logs",traces:"Recent traces",issues:"GitHub issues",commits:"GitHub commits"};
+let settings={}, busy=false;
+function add(tag,text,parent=$("output")){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function link(label,url,parent){
+  const a=add("a",label,parent);
+  a.href=url;
+  a.target="_blank";
+  a.rel="noopener";
+}
+function detail(title,text,open=false){
+  const item=add("details","");
+  add("summary",title,item);
+  add("pre",text,item);
+  item.open=open;
+  return item;
+}
+function connected(){return settings.openai||$("key").value.trim()}
+function update(){
+  $("keyStatus").textContent=settings.saved?"OpenAI key saved on this computer.":settings.openai?"Using server configuration.":"No saved OpenAI key.";
+  $("key").placeholder=settings.saved?"Enter a new key to replace the saved key":"sk-...";
+  $("clear").disabled=!settings.saved;
+  $("connect").textContent=connected()?"Model settings":"Connect OpenAI";
+  $("modelLine").textContent=$("model").value+" · "+(connected()?"Enter to send · Shift + Enter for a new line":"Connect a key for AI answers or inspect a source directly.");
+}
+async function post(path,body={}){
+  const headers={"Content-Type":"application/json","X-Ops":"1"};
+  if(["/settings/save","/models"].includes(path))headers["X-OpenAI-API-Key"]=$("key").value.trim();
+  if(["/agent","/inspect/issues","/inspect/commits"].includes(path))headers["X-GitHub-Token"]=$("github").value.trim();
+  const r=await fetch(path,{method:"POST",headers,body:JSON.stringify(body)});
+  const data=await r.json();
+  if(!r.ok)throw Error(typeof data.detail==="string"?data.detail:"Check the question and model settings.");
+  return data;
+}
+function openSettings(){$("config").showModal()}
+$("settings").onclick=$("connect").onclick=openSettings;
+$("close").onclick=()=>$("config").close();
+$("config").onclose=()=>{$("key").value="";update()};
+async function changeKey(remove){
+  $("save").disabled=$("clear").disabled=true;
+  try{
+    if(remove||$("key").value.trim()){
+      settings=await post(remove?"/settings/forget":"/settings/save");
+      $("key").value="";
+    }
+    $("check").textContent=remove?"Saved OpenAI key removed.":"";
+    if(!remove)$("config").close();
+  }catch(e){$("check").textContent=e.message}
+  finally{$("save").disabled=false;update()}
+}
+$("save").onclick=()=>changeKey(false);
+$("clear").onclick=()=>changeKey(true);
+$("verify").onclick=async()=>{
+  $("check").textContent="Checking OpenAI…";
+  try{
+    const ids=await post("/models");
+    $("models").replaceChildren();
+    for(const id of ids.filter(x=>/^(gpt-|o[0-9])/.test(x)).sort())add("option",id,$("models")).value=id;
+    $("check").textContent=(ids.includes($("model").value)?"Chat model listed. ":"Model not listed. Choose one below. ")+(ids.includes($("embed").value)?"Embedding model listed.":"Embedding model not listed.");
+  }catch(e){$("check").textContent=e.message}
+};
+function showSource(source,rows){
+  const git=["commits","issues"].includes(source);
+  const provider=settings.github||$("github").value.trim()?"GitHub MCP":"Public GitHub via library MCP";
+  add("p","Direct MCP result · no model used"+(git?" · "+provider:""));
+  if(!rows.length)add("p","No matching records. Try other keywords or send an AI request first.");
+  for(const row of rows){
+    const title=row.source||row.title||row.metric?.route||row.rootTraceName||row.line?.slice(0,65)||actions[source];
+    const item=detail(title,row.text||JSON.stringify(row,null,2),rows.length<=4);
+    if(row.url?.startsWith("https://github.com/"))link("View on GitHub ↗",row.url,item);
+  }
+}
+function showAnswer(result){
+  $("output").replaceChildren();
+  add("h2","Answer");
+  add("pre",result.answer,add("article",""));
+  const u=result.usage;
+  add("p",result.model+" · "+u.input_tokens+" input / "+u.output_tokens+" output tokens · "+(u.embedding_tokens||0)+" embedding tokens"+(u.ttft!=null?" · "+Math.round(u.ttft)+" ms to first token":""));
+  const pane={a:{datasource:"tempo",queries:[{refId:"A",queryType:"traceql",query:result.trace_id}],range:{from:"now-1h",to:"now"}}};
+  link("Open request trace in Grafana ↗","http://localhost:3000/explore?schemaVersion=1&panes="+encodeURIComponent(JSON.stringify(pane)));
+  result.sources.forEach((s,i)=>detail("["+(i+1)+"] "+s.source,s.text));
+}
+async function run(source){
+  if(busy)return;
+  const q=$("question").value.trim();
+  if(!source&&!connected()){openSettings();return}
+  if(!q&&(!source||source==="library")){
+    $("question").focus();
+    $("question").placeholder="Enter keywords to search the project guides";
+    return;
+  }
+  busy=true;
+  $("send").disabled=true;
+  document.body.classList.add("active");
+  $("output").replaceChildren();
+  add("h2",source?actions[source]:"Investigating…");
+  try{
+    const path=source?"/inspect/"+source:"/"+$("mode").value;
+    const result=await post(path,{question:q||"Recent activity",model:$("model").value,embedding:$("embed").value,prompt_version:$("version").value});
+    if(source)showSource(source,result);else showAnswer(result);
+  }catch(e){$("output").replaceChildren();add("p",e.message).className="error"}
+  finally{busy=false;$("send").disabled=false}
+}
+for(const [id,label] of Object.entries(actions))add("button",label,$("sources")).onclick=()=>run(id);
+document.querySelectorAll("[data-q]").forEach(el=>el.onclick=()=>{
+  $("question").value=el.dataset.q;
+  $("mode").value=el.dataset.mode;
+  $("question").focus();
+});
+$("composer").onsubmit=e=>{e.preventDefault();run()};
+$("question").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("composer").requestSubmit()}};
+$("new").onclick=()=>{
+  if(busy)return;
+  $("output").replaceChildren();
+  $("question").value="";
+  $("question").placeholder="Ask a question about your application…";
+  document.body.classList.remove("active");
+  $("question").focus();
+};
+fetch("/health").then(r=>r.json()).then(data=>{
+  settings=data;
+  $("model").value=data.model;
+  $("repo").textContent="Repository · "+data.repo+" · Public reads available without a token";
+  update();
+});

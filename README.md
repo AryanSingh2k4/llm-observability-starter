@@ -1,3 +1,19 @@
+# Relay AI Assistant
+
+Run the live application from this branch with Docker Desktop or Docker Engine and Compose.
+
+```sh
+git clone --branch feature/relay-ai-assistant --single-branch https://github.com/AryanSingh2k4/llm-observability-starter.git
+cd llm-observability-starter
+docker compose -f compose.relay.yaml up -d --build
+```
+
+Open [Relay](http://localhost:8080) and try **GitHub commits** without a key. To ask AI questions, open **Settings**, enter your own OpenAI key, check model access and save. See the **[Relay setup and contributor guide](docs/relay.md)** for RAG, MCP tools, credentials, troubleshooting and tests.
+
+This branch adds the assistant to the starter below. The default Compose file still runs the original mock application. Use the Relay command above for the live app. Both stacks use port 3000, so run one at a time.
+
+---
+
 # LLM Observability Starter Kit
 
 A lightweight, self-hosted observability starter kit for LLM applications. Monitor traces, model usage, latency, errors, and AI workflows locally using OpenTelemetry and Grafana.

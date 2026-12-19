@@ -1,0 +1,55 @@
+name: relay-ai
+services:
+  otel-lgtm:
+    image: grafana/otel-lgtm:latest
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./docker/otel-lgtm/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml
+      - ./dashboards/provisioning/datasources:/otel-lgtm/grafana/conf/provisioning/datasources
+
+  grafana-mcp:
+    image: grafana/mcp-grafana:latest
+    command: ["--transport", "streamable-http", "--address", "0.0.0.0:8001", "--allowed-hosts", "localhost:8001,127.0.0.1:8001,grafana-mcp:8001,localhost,127.0.0.1,grafana-mcp", "--disable-write", "--enabled-tools", "prometheus,loki,tempo,datasource,dashboard,alerting"]
+    environment:
+      GRAFANA_USAGE_STATS: disabled
+      GRAFANA_URL: http://otel-lgtm:3000
+    depends_on: [otel-lgtm]
+
+  library:
+    build: &live-build
+      context: .
+      dockerfile: demo/Dockerfile
+    command: ["/app/.venv/bin/python", "-m", "demo.library"]
+    environment:
+      GITHUB_REPO: ${GITHUB_REPO:-grafanamumbai/llm-observability-starter}
+    volumes:
+      - ./README.md:/library/overview.md:ro
+      - ./docs/instrumentation.md:/library/instrumentation.md:ro
+      - ./docs/demo-guide.md:/library/demo-guide.md:ro
+      - ./docs/relay.md:/library/operations.md:ro
+
+  assistant:
+    build: *live-build
+    command: ["/app/.venv/bin/uvicorn","demo.live:app","--host","0.0.0.0","--port","8080","--no-access-log"]
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - relay-data:/relay/data
+      - relay-private:/relay/private
+    environment:
+      RELAY_STORAGE: /relay
+      OTLP_ENDPOINT: http://otel-lgtm:4317
+      OTEL_BSP_SCHEDULE_DELAY: 500
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-grafanamumbai/llm-observability-starter}
+      INPUT_USD_PER_MILLION: ${INPUT_USD_PER_MILLION:-}
+      OUTPUT_USD_PER_MILLION: ${OUTPUT_USD_PER_MILLION:-}
+      EMBED_USD_PER_MILLION: ${EMBED_USD_PER_MILLION:-}
+    depends_on: [library, grafana-mcp]
+
+volumes:
+  relay-data:
+  relay-private:

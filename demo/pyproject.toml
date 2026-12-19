@@ -13,6 +13,8 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn>=0.30.0",
     "httpx>=0.27.0",
+    "cryptography>=44",
+    "mcp>=1.17,<2",
 ]
 
 [tool.uv.sources]
