@@ -10,6 +10,8 @@ docker compose -f compose.relay.yaml up -d --build
 
 Open [Relay](http://localhost:8080) and try **GitHub commits** without a key. To ask AI questions, open **Settings**, enter your own OpenAI key, check model access and save. See the **[Relay setup and contributor guide](docs/relay.md)** for RAG, MCP tools, credentials, troubleshooting and tests.
 
+**Automatic GitHub writes** are enabled for Agent mode with a saved personal access token. Limit the token to your intended repository. Relay checks each result and reports it in the [MCP dashboard](http://localhost:3000/d/relay-mcp/relay-mcp).
+
 This branch adds the assistant to the starter below. The default Compose file still runs the original mock application. Use the Relay command above for the live app. Both stacks use port 3000, so run one at a time.
 
 ---

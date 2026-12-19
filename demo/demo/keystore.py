@@ -23,9 +23,11 @@ def write_private(path, data):
         Path(temp.name).unlink(missing_ok=True)
 
 
-def stored_key(value=None):
+def stored_key(value=None, *, slot="openai"):
     """Read by default. An explicit empty string removes the saved credential."""
-    record = ROOT / "data" / "openai"
+    if slot not in {"openai", "github", "github-client"}:
+        raise ValueError("Unknown credential")
+    record = ROOT / "data" / slot
     master = ROOT / "private" / "master"
     with lock:
         try:

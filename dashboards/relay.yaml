@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Relay
+    type: file
+    options:
+      path: /relay-dashboards

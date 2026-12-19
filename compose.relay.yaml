@@ -7,6 +7,8 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./docker/otel-lgtm/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml
+      - ./dashboards/relay.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/relay.yaml:ro
+      - ./dashboards/json:/relay-dashboards:ro
       - ./dashboards/provisioning/datasources:/otel-lgtm/grafana/conf/provisioning/datasources
 
   grafana-mcp:
@@ -43,6 +45,7 @@ services:
       OTEL_BSP_SCHEDULE_DELAY: 500
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_REPO: ${GITHUB_REPO:-grafanamumbai/llm-observability-starter}
       INPUT_USD_PER_MILLION: ${INPUT_USD_PER_MILLION:-}

@@ -21,6 +21,9 @@ def test_read_scopes():
 def isolate_credentials(monkeypatch, tmp_path):
     from demo import keystore
     monkeypatch.setattr(keystore, "ROOT", tmp_path)
+    monkeypatch.setattr(live.mcp_status,"snapshot",{"checked":1})
+    monkeypatch.setattr(live.agent,"available",lambda *a: True)
+    monkeypatch.setattr(live.agent,"functions",lambda token: {key:dict(type="function",name=key) for key in ("library__public_activity","library__passages")})
 
 
 def test_saved_credential(monkeypatch, tmp_path):
@@ -66,7 +69,9 @@ async def test_retrieval_tool_and_stream(monkeypatch):
             return httpx.Response(200,json={"data":[{"index":i,"embedding":v} for i,v in
                 enumerate([[1,0],[1,0],[0,1]][:len(payload["input"])])],"usage":{"total_tokens":5}})
         if payload["input"][-1].get("role")=="user":
-            output=[dict(type="function_call",name="lookup",call_id="a",arguments='{"source":"commits"}')]
+            output=[dict(type="function_call",name="library__passages",call_id="guide",arguments="{}")]
+        elif payload["input"][-1].get("call_id")=="guide":
+            output=[dict(type="function_call",name="library__public_activity",call_id="a",arguments='{"feed":"commits"}')]
         else:
             assert "Latest change" in payload["input"][-1]["output"]
             output=[dict(type="message",content=[dict(type="output_text",text="Found commits [1]")])]
@@ -75,13 +80,15 @@ async def test_retrieval_tool_and_stream(monkeypatch):
 
     monkeypatch.setattr(sources,"_cache",{})
     monkeypatch.setattr(sources,"fetch",read)
-    monkeypatch.setattr(live,"fetch",read)
+    async def activity(host,name,args,token):
+        return json.dumps(await read(args["feed"]))
+    monkeypatch.setattr(live.agent,"read",activity)
     monkeypatch.setattr(live,"openai",lambda r:httpx.AsyncClient(base_url="https://example.org/",transport=httpx.MockTransport(provider)))
     stats={}
     text,docs=await live.resolve(live.Question(question="changes"),Request({"type":"http","headers":[]}),"/agent",stats)
     assert docs[0]["source"]=="a" and text=="Found commits [1]"
     assert seen==["library","commits"]
-    assert stats["input_tokens"]==20 and stats["output_tokens"]==16
+    assert stats["input_tokens"]==30 and stats["output_tokens"]==24
     assert stats["ttft"]>=0 and stats["embedding_tokens"]==5
 
 
@@ -89,11 +96,11 @@ async def test_retrieval_tool_and_stream(monkeypatch):
 @pytest.mark.parametrize("action",["delete_repository","logs"])
 async def test_reject_unavailable_or_repeated_tool(monkeypatch,action):
     async def generate(*args):
-        return [dict(type="function_call",name="lookup",call_id="abc",arguments=json.dumps({"source":action}))]
+        return [dict(type="function_call",name="library__public_activity" if action=="logs" else action,call_id="abc",arguments='{"feed":"issues"}')]
     async def empty(*args):
         return []
     monkeypatch.setattr(live,"generate",generate)
-    monkeypatch.setattr(live,"fetch",empty)
+    monkeypatch.setattr(live.agent,"read",empty)
     monkeypatch.setattr(live,"retrieve",empty)
     monkeypatch.setattr(live,"openai",lambda r:httpx.AsyncClient())
     with pytest.raises(HTTPException,match="Duplicate or unavailable"):

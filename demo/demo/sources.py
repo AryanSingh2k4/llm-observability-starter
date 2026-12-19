@@ -1,5 +1,6 @@
 """Small allowlist of read-only MCP operations for the operations assistant."""
 import asyncio
+from contextvars import ContextVar
 import hashlib
 import json
 import math
@@ -40,10 +41,12 @@ def operation(action, token):
     return OPERATIONS[action]
 
 
-async def mcp_call(action, token=""):
+async def mcp_call(action, token="", repo=REPO):
     host, name, args = operation(action, token)
     headers = {}
     if host == "github":
+        owner, project = repo.split("/")
+        args = dict(args,owner=owner,repo=project)
         headers = {"Authorization":"Bearer " + token, "X-MCP-Readonly":"true"}
 
     if host != "github":
@@ -56,7 +59,7 @@ async def mcp_call(action, token=""):
     if result.isError:
         raise ValueError("MCP operation failed")
     data = result.structuredContent
-    if not data:
+    if data is None:
         data = json.loads(result.content[0].text)
     if isinstance(data, dict):
         for key in ("result","data","traces","issues","commits"):
@@ -64,24 +67,50 @@ async def mcp_call(action, token=""):
                 data = data[key]
                 break
     if host == "github":
+        if not isinstance(data,list):
+            raise ValueError("Unknown GitHub response")
         # Exclude arbitrary bodies, author identities and comments.
         return [{"number":r.get("number"), "title":r.get("title") or r.get("commit",{}).get("message","")[:180],
-                 "sha":r.get("sha"), "url":r.get("html_url")} for r in data[:5]]
+                 "sha":r.get("sha"), "url":r.get("html_url") or r.get("url")} for r in data[:5]]
     return data
 
 
-async def fetch(action, token=""):
+direct_read = ContextVar("direct_read",default=False)
+
+
+def record_call(host, tool, action, elapsed, success):
+    stats = obs.current.get()
+    if stats is None and not direct_read.get():
+        return  # Connection verification and discovery are not user calls.
+    origin = "prompt" if stats is not None else "direct"
+    status = "ok" if success else "failed"
+    if stats is not None:
+        stats.setdefault("tool_path",[]).append(dict(server=host,tool=tool,action=action,
+                                                  ms=round(elapsed,1),status=status))
+    if obs.counters:
+        obs.mcp_calls.add(1,{"server":host,"tool":tool,"origin":origin,"result":status})
+
+
+async def fetch(action, token="", repo=REPO):
     host, tool, _ = operation(action, token)
     with obs.stage("execute_tool " + tool, trace.SpanKind.CLIENT) as span:
         span.set_attributes({"gen_ai.operation.name":"execute_tool", "gen_ai.tool.name":tool,
                              "server.address":host})
+        start = perf_counter()
+        success = False
         try:
-            return await asyncio.wait_for(mcp_call(action, token), timeout=25)
+            result = await asyncio.wait_for(mcp_call(action, token, repo), timeout=25)
+            success = True
+            return result
         except HTTPException:
             raise
         except Exception:
             span.set_status(trace.StatusCode.ERROR)
             raise HTTPException(502, f"{host} MCP could not complete {tool}. Check connectivity and permissions.") from None
+        finally:
+            if not success:
+                span.set_status(trace.StatusCode.ERROR)
+            record_call(host,tool,action,(perf_counter()-start)*1000,success)
 
 
 def lexical(question, docs):

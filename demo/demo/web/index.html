@@ -1,29 +1,68 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay · AI Operations</title><link rel="stylesheet" href="/assets/app.css"><script defer src="/assets/app.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay · AI Operations</title><link rel="stylesheet" href="/assets/app.css"><script defer src="/assets/app.js"></script><script defer src="/assets/github.js"></script></head>
 <body>
 <aside><div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 21 12 7h16l8 14-8 13H12Z"/><path d="M4 21h11l5-9 5 16 3-7h8"/></svg>Relay</div>
 <button id="new">＋　New investigation</button>
+<button id="mcpOpen">MCP servers</button>
 <h3>Evidence sources</h3>
 <div id="sources"></div>
-<div class="foot"><a href="http://localhost:3000/explore" target="_blank" rel="noopener">Grafana Explore ↗</a><button id="settings">⚙　Settings</button></div></aside>
-<main><header><span>Operations <i>/</i> Assistant</span><button id="connect">Connect OpenAI</button></header>
+<div class="foot"><a href="http://localhost:3000/d/relay-mcp/relay-mcp" target="_blank" rel="noopener">Grafana dashboard ↗</a><button id="settings">⚙　Settings</button></div></aside>
+<main><header><span>Operations <i>/</i> Assistant</span><div class="bar"><button id="githubOpen">GitHub</button><button id="connect">Connect OpenAI</button></div></header>
 <section>
 <div id="welcome"><div class="eyebrow">AI OPERATIONS</div>
 <h1>What would you like<br>to investigate?</h1>
-<p>Ask about your project, inspect runtime signals or review repository activity.</p></div>
+<p>Ask about your project or request a GitHub change. Agent mode runs GitHub changes immediately and checks the result.</p></div>
 <form id="composer"><textarea id="question" maxlength="2000" required rows="3" placeholder="Ask a question about your application…" aria-label="Question"></textarea>
-<div class="bar"><select id="mode" aria-label="Mode"><option value="agent">Agent · RAG + tools</option><option value="rag">Guides · RAG</option><option value="ask">Direct · model only</option></select><select id="version" aria-label="Prompt version"><option>v1</option><option>v2</option></select><button class="primary" id="send">Ask ↗</button></div></form>
+<div class="bar"><select id="mode" aria-label="Mode"><option value="agent">Agent · Auto tools</option><option value="rag">Guides · RAG</option><option value="ask">Direct · model only</option></select><select id="version" aria-label="Prompt version"><option>v1</option><option>v2</option></select><button class="primary" id="send">Ask ↗</button></div></form>
 <div id="modelLine"></div>
-<div id="examples"><button data-q="How do I trace a failed MCP call from a log entry?" data-mode="rag"><b>Project guides</b>Trace a failed MCP call</button><button data-q="Compare requests and errors over the last 30 minutes. Check the recent logs for evidence." data-mode="agent"><b>Grafana</b>Investigate errors</button><button data-q="Summarize the latest commits and open issues. Cite the repository evidence." data-mode="agent"><b>GitHub</b>Review changes</button></div>
+<div id="examples"><button data-q="How do I trace a failed MCP call from a log entry?" data-mode="rag"><b>Project guides</b>Trace a failed MCP call</button><button data-q="Compare requests and errors over the last 30 minutes. Check the recent logs for evidence." data-mode="agent"><b>Grafana</b>Investigate errors</button><button data-q="Inspect the repository files and create or update README.md based on the actual project." data-mode="agent"><b>GitHub</b>Save a README</button></div>
 <div id="output" aria-live="polite"></div>
 </section></main>
 <dialog id="config"><div class="bar"><h2>Connections</h2><button id="close">✕</button></div>
-<p>Save stores your OpenAI key encrypted on this computer for future sessions. Anyone with access to this local app can use it. GitHub tokens stay in this tab.</p>
+<p>Save stores your OpenAI key encrypted on this computer for future sessions. Anyone with access to this local app can use it.</p>
 <p id="keyStatus"></p><label>OpenAI API key<input id="key" type="password" autocomplete="off" placeholder="sk-…"></label>
 <button id="verify">Check available models</button><p id="check"></p>
 <label>Chat model<input id="model" list="models" required value="gpt-6-luna"></label><datalist id="models"></datalist>
 <label>Embedding model<select id="embed"><option>text-embedding-3-small</option><option>text-embedding-ada-002</option></select></label>
-<label>GitHub token · optional<input type="password" id="github" autocomplete="off" placeholder="Read-only access to issues and contents"></label>
-<p id="repo"></p><p>OpenAI receives your question, selected guide excerpts and tool results. Semantic search embeds the four project guides on first use. Provider charges may apply.</p>
+<button id="githubSettings">Manage GitHub connection ↗</button>
+<p>OpenAI receives your question, selected guide excerpts and tool results. Semantic search embeds the four project guides on first use. Provider charges may apply.</p>
 <div class="bar"><button id="clear">Remove saved key</button><button class="primary" id="save">Save settings</button></div></dialog>
+<dialog id="ghDialog" aria-labelledby="ghHeading">
+<div class="bar"><div class="eyebrow">INTEGRATIONS</div><button id="ghClose" aria-label="Close GitHub settings">✕</button></div>
+<h2 id="ghHeading">GitHub MCP</h2>
+<div class="ghCard"><strong id="ghIdentity">Checking connection…</strong>
+<div id="ghProject"></div><small>api.githubcopilot.com/mcp/</small></div>
+<p id="ghMessage" role="status"></p>
+<div id="ghConnected" hidden>
+<div class="bar"><button id="ghTest">Test connection</button><button id="ghRemove">Disconnect</button></div>
+<p>Agent reads may send repository content to OpenAI. Saving files and branches requires Contents write access. Opening a PR requires Pull requests write access. Disconnect removes the saved credential from Relay. You can also <a href="https://github.com/settings/applications" target="_blank" rel="noopener noreferrer">revoke authorization on GitHub ↗</a>.</p>
+</div>
+<div id="ghSetup">
+<label>Repository<input id="ghRepo" placeholder="owner/repository" autocomplete="off"></label>
+<div class="ghTabs"><button id="ghOAuth" aria-pressed="true">GitHub sign-in</button><button id="ghPAT" aria-pressed="false">Fine-grained token</button></div>
+<div id="ghDevice">
+<p>Sign in on GitHub for public repository reads. For a private repository, use a fine-grained token.</p>
+<details id="ghGuide"><summary>One-time setup for your team</summary>
+<ol><li><a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/applications/new">Register a GitHub OAuth app ↗</a> named Relay.</li>
+<li>Use <code>http://localhost:8080/</code> for the homepage and callback. Enable <strong>Device Flow</strong>.</li>
+<li>Copy the public client ID below. No client secret is needed. Only use an app you trust.</li></ol></details>
+<label>OAuth client ID<input id="ghClient" autocomplete="off" placeholder="Public client ID"></label>
+<button class="primary" id="ghStart">Continue with GitHub →</button>
+</div>
+<div id="ghTokenBox" hidden>
+<p><a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">Create a fine-grained token on GitHub ↗</a>. Select the repository above and allow read access to Contents and Issues. To save files or create branches, grant Contents read and write. For pull requests, grant Pull requests read and write.</p>
+<label>GitHub token<input type="password" autocomplete="off" id="ghToken" placeholder="github_pat_…"></label>
+<button class="primary" id="ghSave">Verify and connect</button>
+</div></div>
+<div id="ghWaiting" hidden><p>Enter this code on GitHub and approve your app. Keep this dialog open.</p>
+<div class="ghCode" id="ghCode"></div><p id="ghExpiry"></p>
+<div class="bar"><a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Open GitHub ↗</a><button id="ghCancel">Cancel</button></div></div>
+<p class="ghNote">Agent mode may send retrieved code, logs and repository data to OpenAI. Requested GitHub changes run automatically with your token. Credentials are encrypted on this computer and shared by local users of Relay.</p>
+</dialog>
+<dialog id="mcpPanel" aria-labelledby="mcpTitle">
+<div class="bar"><h2 id="mcpTitle">MCP servers</h2><button id="mcpClose" aria-label="Close server list">✕</button></div>
+<p id="mcpSummary" role="status"></p><div id="mcpList"></div>
+<p>Switches apply to Agent mode. Direct reads and Guides are separate. GitHub changes run automatically.</p>
+<div class="bar"><a href="http://localhost:3000/d/relay-mcp/relay-mcp" target="_blank" rel="noopener">Tool history in Grafana ↗</a><button id="refreshTools">Refresh</button></div>
+</dialog>
 </body></html>
