@@ -7,7 +7,8 @@ function renderGithub(data){
   gh=data;
   settings.github=gh.connected;
   settings.repo=gh.repo;
-  $("githubOpen").textContent=gh.connected?"GitHub · "+(gh.login||"Configured"):"Connect GitHub";
+  $("githubLabel").textContent=gh.connected?"GitHub · "+(gh.login||"Configured"):"Connect GitHub";
+  $("githubOpen").title=$("githubLabel").textContent+" · "+gh.repo;
   $("githubOpen").classList.toggle("linked",gh.connected);
   $("ghIdentity").textContent=gh.connected?(gh.login?"Connected as @"+gh.login:"Configured by server"):"Public access only";
   $("ghProject").textContent=gh.repo;

@@ -1,24 +1,113 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay · AI Operations</title><link rel="stylesheet" href="/assets/app.css"><script defer src="/assets/app.js"></script><script defer src="/assets/github.js"></script></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Relay · AI Operations</title>
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script defer src="/assets/app.js"></script>
+  <script defer src="/assets/github.js"></script>
+</head>
 <body>
-<aside><div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 21 12 7h16l8 14-8 13H12Z"/><path d="M4 21h11l5-9 5 16 3-7h8"/></svg>Relay</div>
-<button id="new">＋　New investigation</button>
-<button id="mcpOpen">MCP servers</button>
-<h3>Evidence sources</h3>
-<div id="sources"></div>
-<div class="foot"><a href="http://localhost:3000/d/relay-mcp/relay-mcp" target="_blank" rel="noopener">Grafana dashboard ↗</a><button id="settings">⚙　Settings</button></div></aside>
-<main><header><span>Operations <i>/</i> Assistant</span><div class="bar"><button id="githubOpen">GitHub</button><button id="connect">Connect OpenAI</button></div></header>
-<section>
-<div id="welcome"><div class="eyebrow">AI OPERATIONS</div>
-<h1>What would you like<br>to investigate?</h1>
-<p>Ask about your project or request a GitHub change. Agent mode runs GitHub changes immediately and checks the result.</p></div>
-<form id="composer"><textarea id="question" maxlength="2000" required rows="3" placeholder="Ask a question about your application…" aria-label="Question"></textarea>
-<div class="bar"><select id="mode" aria-label="Mode"><option value="agent">Agent · Auto tools</option><option value="rag">Guides · RAG</option><option value="ask">Direct · model only</option></select><select id="version" aria-label="Prompt version"><option>v1</option><option>v2</option></select><button class="primary" id="send">Ask ↗</button></div></form>
-<div id="modelLine"></div>
-<div id="examples"><button data-q="How do I trace a failed MCP call from a log entry?" data-mode="rag"><b>Project guides</b>Trace a failed MCP call</button><button data-q="Compare requests and errors over the last 30 minutes. Check the recent logs for evidence." data-mode="agent"><b>Grafana</b>Investigate errors</button><button data-q="Inspect the repository files and create or update README.md based on the actual project." data-mode="agent"><b>GitHub</b>Save a README</button></div>
-<div id="output" aria-live="polite"></div>
-</section></main>
-<dialog id="config"><div class="bar"><h2>Connections</h2><button id="close">✕</button></div>
+<button id="shortcut" class="desktop-icon"><span class="orb" data-icon="pulse"></span>Relay</button>
+<div id="window">
+  <div class="titlebar">
+    <span class="orb" data-icon="pulse"></span> Relay — AI Operations
+    <div class="controls">
+      <button id="minimize" aria-label="Minimize" title="Minimize">━</button>
+      <button id="maximize" aria-label="Maximize" title="Maximize">□</button>
+      <button id="exit" aria-label="Close window" title="Close window">×</button>
+    </div>
+  </div>
+  <div class="address">
+    <button id="collapse" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 4h20v16H2zM9 4v16"/>
+        <path class="chevron" d="m17 9-3 3 3 3"/>
+      </svg>
+    </button>
+    <button id="menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false" data-icon="menu"></button>
+    <div class="crumb"><span data-icon="panel">Relay</span> <b>›</b> Operations <b>›</b> <span id="location">Assistant</span></div>
+    <label class="search"><input type="search" id="filter" aria-label="Filter evidence sources" placeholder="Search sources"><span data-icon="search"></span></label>
+  </div>
+  <header>
+    <button id="new" data-icon="plus">New investigation</button>
+    <button id="settings" data-icon="settings">Settings</button>
+    <button id="theme" role="switch" aria-label="Dark mode" aria-checked="false">
+      <span class="track" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
+      </span>
+      <span class="theme-label">Dark mode</span>
+    </button>
+    <button id="githubOpen" data-icon="branch"><span id="githubLabel">GitHub</span></button>
+    <button id="connect" data-icon="key"><span id="connection">Connect OpenAI</span></button>
+  </header>
+  <div class="workspace">
+    <aside id="sidebar">
+      <button id="dismiss" aria-label="Close menu" data-icon="close"></button>
+      <h3>Evidence sources</h3>
+      <nav id="sources" aria-label="Evidence sources"></nav>
+      <p id="empty" hidden>No matching sources</p>
+      <h3>Integrations</h3>
+      <button id="mcpOpen" data-icon="servers" title="MCP servers"><span id="mcpLabel">MCP servers</span></button>
+      <a href="http://localhost:3000/d/relay-mcp/relay-mcp" target="_blank" rel="noopener" data-icon="external" title="Grafana dashboard">Grafana dashboard</a>
+    </aside>
+    <div id="shade"></div>
+    <main>
+      <section>
+        <div id="welcome">
+          <div class="monitor" data-icon="pulse"></div>
+          <div><h1>What would you like to investigate?</h1>
+          <p>Ask about your project or request a GitHub change.</p></div>
+        </div>
+    <form id="composer">
+      <textarea id="question" maxlength="2000" required rows="3" placeholder="Ask about your application, logs, or recent changes…" aria-label="Question"></textarea>
+      <div class="bar">
+        <label class="pick" data-icon="agent">
+          <select id="mode" aria-label="Mode">
+            <option value="agent">Agent</option>
+            <option value="rag">Guides</option>
+            <option value="ask">Direct</option>
+          </select>
+        </label>
+        <label class="pick">
+          <select id="version" aria-label="Prompt version"><option value="v1">Prompt v1</option><option value="v2">Prompt v2</option></select>
+        </label>
+        <button class="primary" id="send" data-icon="arrow">Ask</button>
+      </div>
+      <div id="agentNotice" data-icon="errors" role="note">Agent mode runs requested GitHub changes immediately and checks the result.</div>
+    </form>
+
+    <div id="examples">
+      <h3>Suggested investigations</h3>
+      <button data-q="How do I trace a failed MCP call from a log entry?" data-mode="rag">
+        <span data-icon="library">Project guides</span>Trace a failed MCP call
+      </button>
+      <button data-q="Compare requests and errors over the last 30 minutes. Check the recent logs for evidence." data-mode="agent">
+        <span data-icon="pulse">Grafana</span>Investigate errors
+      </button>
+      <button data-q="Inspect the repository files and create or update README.md based on the actual project." data-mode="agent">
+        <span data-icon="branch">GitHub</span>Save a README
+      </button>
+    </div>
+    <div id="output" aria-live="polite"></div>
+  </section>
+    </main>
+  </div>
+  <div id="modelLine">
+    <span id="status" role="status">Ready</span>
+    <span id="hint"></span>
+    <span data-icon="chip" id="modelName"><span id="modelValue"></span></span>
+  </div>
+</div>
+<footer>
+  <button id="start" class="orb" data-icon="pulse" aria-label="Open Relay" title="Open Relay"></button>
+  <button id="task" data-icon="panel" title="Show or minimize Relay">Relay</button>
+  <time id="clock"></time>
+</footer>
+<dialog id="config"><div class="bar"><h2>Connections</h2><button id="close" aria-label="Close settings" data-icon="close"></button></div>
 <p>Save stores your OpenAI key encrypted on this computer for future sessions. Anyone with access to this local app can use it.</p>
 <p id="keyStatus"></p><label>OpenAI API key<input id="key" type="password" autocomplete="off" placeholder="sk-…"></label>
 <button id="verify">Check available models</button><p id="check"></p>
@@ -28,8 +117,7 @@
 <p>OpenAI receives your question, selected guide excerpts and tool results. Semantic search embeds the four project guides on first use. Provider charges may apply.</p>
 <div class="bar"><button id="clear">Remove saved key</button><button class="primary" id="save">Save settings</button></div></dialog>
 <dialog id="ghDialog" aria-labelledby="ghHeading">
-<div class="bar"><div class="eyebrow">INTEGRATIONS</div><button id="ghClose" aria-label="Close GitHub settings">✕</button></div>
-<h2 id="ghHeading">GitHub MCP</h2>
+<div class="bar"><h2 id="ghHeading">GitHub MCP</h2><button id="ghClose" aria-label="Close GitHub settings">✕</button></div>
 <div class="ghCard"><strong id="ghIdentity">Checking connection…</strong>
 <div id="ghProject"></div><small>api.githubcopilot.com/mcp/</small></div>
 <p id="ghMessage" role="status"></p>
